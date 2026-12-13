@@ -79,3 +79,32 @@ npm run build
 ```
 
 O build gera arquivos estáticos em `dist/`, que podem ser servidos por qualquer servidor web (nginx, por exemplo).
+
+## Docker
+
+O `Dockerfile` faz o build com Node 22 e serve o site com nginx sem root (`nginxinc/nginx-unprivileged`) na
+porta **8080**. Arquivos em `docker/`:
+
+- `nginx.conf`: cache longo em `/assets/`, `index.html` sem cache, compressão gzip, cabeçalhos de segurança
+  (`seguranca.inc`) e `/healthz` para o health check;
+- `40-api-proxy.sh`: se `API_UPSTREAM` estiver definido, o nginx repassa `/api`, `/openapi.json`, `/docs` e `/redoc`
+  para a API. Sem ele, `/api` responde 404 e quem faz o repasse é o load balancer.
+
+Construir a imagem:
+
+```bash
+docker build -t sante-admin .
+```
+
+Testar na sua máquina com a API do sante-BE rodando na porta 8000 (abra http://localhost:8088):
+
+```bash
+docker run --rm -p 8088:8080 -e API_UPSTREAM=http://host.docker.internal:8000 sante-admin
+```
+
+Em produção (AWS ECS Fargate):
+
+- imagem no ECR e tarefa com a porta 8080 e health check em `/healthz`;
+- no load balancer, as regras `/api/*`, `/openapi.json`, `/docs*` e `/redoc*` vão para o target group da API
+  (porta 8000) e o padrão vai para o do front (porta 8080);
+- `API_UPSTREAM` fica vazio; `VITE_API_URL` (argumento de build) só se a API estiver em outro domínio.
